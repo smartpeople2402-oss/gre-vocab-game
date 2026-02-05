@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GRE Master Pro: Flexible Timer</title>
+    <style>
+        :root { --bg: #0f172a; --card: #1e293b; --primary: #38bdf8; --text: #f8fafc; --muted: #94a3b8; --danger: #f87171; --success: #4ade80; }
+        body { font-family: 'Segoe UI', sans-serif; background-color: var(--bg); color: var(--text); margin: 0; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+        
+        /* Tabs */
+        .tabs { display: flex; gap: 10px; margin-top: 20px; }
+        .tab-btn { background: var(--card); color: var(--muted); border: 1px solid #334155; padding: 10px 20px; cursor: pointer; border-radius: 8px 8px 0 0; font-weight: bold; transition: 0.3s; }
+        .tab-btn.active { background: var(--primary); color: var(--bg); border-color: var(--primary); }
+        
+        .content-container { background: var(--card); padding: 2.5rem; border-radius: 0 0 20px 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.5); width: 90%; max-width: 600px; border: 1px solid #334155; margin-bottom: 40px; position: relative; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* Timer UI */
+        .game-controls { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; background: #334155; padding: 10px 15px; border-radius: 10px; }
+        .timer-display { font-size: 1.5rem; font-weight: bold; color: var(--primary); width: 50px; text-align: center; }
+        .toggle-container { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; color: var(--muted); }
+        
+        /* Switch Styling */
+        .switch { position: relative; display: inline-block; width: 40px; height: 20px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #475569; transition: .4s; border-radius: 20px; }
+        .slider:before { position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--primary); }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        h1 { color: var(--primary); text-align: center; margin: 10px 0; font-size: 1.5rem; }
+        .definition-box { background: #0f172a; padding: 25px; border-radius: 12px; margin: 15px 0; text-align: center; font-size: 1.25rem; font-weight: 500; min-height: 60px; display: flex; align-items: center; justify-content: center; border-bottom: 3px solid var(--primary); }
+        input#answer-input { width: 93%; padding: 14px; border-radius: 8px; border: 2px solid #475569; background: var(--bg); color: white; font-size: 1.1rem; text-align: center; transition: 0.3s; }
+        input#answer-input:focus { border-color: var(--primary); outline: none; }
+        .btns { margin-top: 20px; display: flex; gap: 10px; justify-content: center; }
+        button.action-btn { background: var(--primary); color: var(--bg); border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        button.action-btn:active { transform: scale(0.95); }
+        #feedback { text-align: center; margin-top: 15px; font-weight: bold; height: 24px; }
+
+        .stats { display: flex; justify-content: space-between; margin-top: 25px; font-size: 0.85rem; color: var(--muted); border-top: 1px solid #334155; padding-top: 15px; }
+
+        /* Table UI */
+        .table-wrapper { max-height: 500px; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { text-align: left; padding: 12px; border-bottom: 1px solid #334155; }
+        th { position: sticky; top: 0; background: var(--card); color: var(--primary); z-index: 10; }
+        .search-bar { width: 95%; padding: 12px; margin-bottom: 15px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: white; }
+    </style>
+</head>
+<body>
+
+<div class="tabs">
+    <button class="tab-btn active" onclick="openTab(event, 'game-tab')">Vocab Test</button>
+    <button class="tab-btn" onclick="openTab(event, 'list-tab')">Word List</button>
+</div>
+
+<div class="content-container">
+    <div id="game-tab" class="tab-content active">
+        <div class="game-controls">
+            <div class="toggle-container">
+                <span>Timer Off/On</span>
+                <label class="switch">
+                    <input type="checkbox" id="timer-toggle" checked onchange="toggleTimerMode()">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div class="timer-display" id="timer-text">30</div>
+        </div>
+
+        <h1>GRE Bridge</h1>
+        <div class="definition-box" id="display-defn">Loading...</div>
+        <input type="text" id="answer-input" placeholder="Type answer and press Enter..." autocomplete="off">
+        
+        <div class="btns">
+            <button class="action-btn" onclick="check()">Submit</button>
+            <button class="action-btn" style="background:#64748b; color:white;" onclick="showHint()">Hint</button>
+        </div>
+
+        <div id="feedback"></div>
+
+        <div class="stats">
+            <span>Progress: <span id="current-idx">1</span>/250+</span>
+            <span>Score: <span id="score">0</span></span>
+        </div>
+    </div>
+
+    <div id="list-tab" class="tab-content">
+        <h1>Vocabulary Reference</h1>
+        <input type="text" class="search-bar" id="search" onkeyup="filterTable()" placeholder="Cari kata atau arti...">
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr><th>English Word</th><th>Meaning (IDN)</th></tr>
+                </thead>
+                <tbody id="table-body"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    // DATA REMAINS UNCHANGED (250+ WORDS)
+    const fullVocab = [
+        { idn: "Singkat / Sementara", eng: "ephemeral" },
+        { idn: "Bertele-tele / Cerewet", eng: "loquacious" },
+        { idn: "Sangat teliti / Cermat", eng: "meticulous" },
+        { idn: "Meredakan / Menenangkan", eng: "mollify" },
+        { idn: "Berani / Lancang", eng: "audacious" },
+        { idn: "Keras kepala / Teguh", eng: "tenacious" },
+        { idn: "Sombong / Angkuh", eng: "haughty" },
+        { idn: "Cepat berubah / Tidak menentu", eng: "capricious" },
+        { idn: "Penyangkalan diri", eng: "abnegation" },
+        { idn: "Kebencian yang mendalam", eng: "animosity" },
+        { idn: "Sangat pedas / Tajam (kritik)", eng: "acerbic" },
+        { idn: "Malu-malu / Penakut", eng: "timorous" },
+        { idn: "Bersifat merusak", eng: "pernicious" },
+        { idn: "Hemat / Sederhana", eng: "frugal" },
+        { idn: "Kuno / Usang", eng: "archaic" },
+        { idn: "Mudah berubah / Tidak stabil", eng: "volatile" },
+        { idn: "Sangat gembira", eng: "euphoric" },
+        { idn: "Membingungkan", eng: "enigmatic" },
+        { idn: "Suka berkelahi", eng: "pugnacious" },
+        { idn: "Bersifat memuji secara berlebihan", eng: "adulatory" },
+        { idn: "Tidak mementingkan diri sendiri", eng: "altruistic" },
+        { idn: "Kekuatan atau semangat", eng: "alacrity" },
+        { idn: "Meringankan / Mengurangi", eng: "alleviate" },
+        { idn: "Sangat buruk / Keji", eng: "egregious" },
+        { idn: "Menghapuskan / Memusnahkan", eng: "expunge" },
+        { idn: "Berlebihan / Mubazir", eng: "superfluous" },
+        { idn: "Kurang ajar / Tidak sopan", eng: "insolent" },
+        { idn: "Tebal muka / Tidak tahu malu", eng: "impudent" },
+        { idn: "Sulit dipahami", eng: "abstruse" },
+        { idn: "Sangat lapar / Rakus", eng: "ravenous" },
+        { idn: "Penuh rahasia", eng: "clandestine" },
+        { idn: "Sopan / Ramah", eng: "affable" },
+        { idn: "Kebingungan / Dilema", eng: "quandary" },
+        { idn: "Menghormati", eng: "venerate" },
+        { idn: "Singkat dan padat", eng: "laconic" },
+        { idn: "Mendukung / Memperkuat", eng: "corroborate" },
+        { idn: "Kurang energi / Lesu", eng: "lethargic" },
+        { idn: "Sangat mahir", eng: "adept" },
+        { idn: "Menghasut / Memicu", eng: "instigate" },
+        { idn: "Sesuatu yang menyimpang", eng: "aberration" },
+        { idn: "Mengutuk / Sangat membenci", eng: "abhor" },
+        { idn: "Setuju tanpa protes", eng: "acquiesce" },
+        { idn: "Ketajaman pikiran", eng: "acumen" },
+        { idn: "Teguran keras", eng: "admonition" },
+        { idn: "Kekayaan / Kelimpahan", eng: "affluence" },
+        { idn: "Memperbesar / Meningkatkan", eng: "aggrandize" },
+        { idn: "Keraguan / Pertentangan perasaan", eng: "ambivalence" },
+        { idn: "Memperbaiki", eng: "ameliorate" },
+        { idn: "Ramah / Damai", eng: "amiable" },
+        { idn: "Ketidakteraturan / Kejanggalan", eng: "anomaly" },
+        { idn: "Kebencian / Antipati", eng: "antipathy" },
+        { idn: "Puncak / Titik tertinggi", eng: "apex" },
+        { idn: "Menenangkan (pihak lawan)", eng: "appease" },
+        { idn: "Sewenang-wenang", eng: "arbitrary" },
+        { idn: "Semangat / Gairah", eng: "ardor" },
+        { idn: "Sangat sulit / Melelahkan", eng: "arduous" },
+        { idn: "Mengetahui / Memastikan", eng: "ascertain" },
+        { idn: "Sangat hemat / Bertapa", eng: "ascetic" },
+        { idn: "Ketekunan", eng: "assiduity" },
+        { idn: "Meredakan (rasa sakit/takut)", eng: "assuage" },
+        { idn: "Keberanian yang lancang", eng: "audacity" },
+        { idn: "Pertanda baik", eng: "auspicious" },
+        { idn: "Keras / Sederhana tanpa hiasan", eng: "austere" },
+        { idn: "Keserakahan", eng: "avarice" },
+        { idn: "Menyatakan dengan yakin", eng: "aver" },
+        { idn: "Membosankan / Biasa saja", eng: "banal" },
+        { idn: "Menipu / Memperdaya", eng: "beguile" },
+        { idn: "Bertentangan dengan", eng: "belie" },
+        { idn: "Bersikap ramah / Baik hati", eng: "benevolent" },
+        { idn: "Bias / Kecenderungan", eng: "bias" },
+        { idn: "Kasihan / Kebisingan", eng: "cacophony" },
+        { idn: "Terus terang / Jujur", eng: "candid" },
+        { idn: "Mencela / Menegur keras", eng: "castigate" },
+        { idn: "Katalis / Pemercepat", eng: "catalyst" },
+        { idn: "Bersifat tajam / Menyakiti hati", eng: "caustic" },
+        { idn: "Berhati-hati / Waspada", eng: "circumspect" },
+        { idn: "Paksaan", eng: "coercion" },
+        { idn: "Masuk akal / Meyakinkan", eng: "cogent" },
+        { idn: "Sesuai dengan", eng: "commensurate" },
+        { idn: "Keluhan / Ketidakpuasan", eng: "complacence" },
+        { idn: "Ringkas / Padat", eng: "concise" },
+        { idn: "Mengampuni / Memaklumi", eng: "condone" },
+        { idn: "Pertemuan / Penggabungan", eng: "confluence" },
+        { idn: "Menyimpulkan", eng: "conjecture" },
+        { idn: "Menghargai / Ahli", eng: "connoisseur" },
+        { idn: "Membuat suci / Mengabdikan", eng: "consecrate" },
+        { idn: "Isi / Pendapat", eng: "contention" },
+        { idn: "Menyesal", eng: "contrite" },
+        { idn: "Teka-teki", eng: "conundrum" },
+        { idn: "Berliku-liku / Rumit", eng: "convoluted" },
+        { idn: "Melimpah", eng: "copious" },
+        { idn: "Menginginkan milik orang lain", eng: "covetous" },
+        { idn: "Mudah percaya", eng: "credulous" },
+        { idn: "Kesopanan / Kepatutan", eng: "decorum" },
+        { idn: "Berbahaya / Merugikan", eng: "deleterious" },
+        { idn: "Menggambarkan", eng: "delineate" },
+        { idn: "Menolak / Memprotes", eng: "demur" },
+        { idn: "Meremehkan", eng: "denigrate" },
+        { idn: "Mengejek", eng: "deride" },
+        { idn: "Kering / Tidak bersemangat", eng: "desiccated" },
+        { idn: "Sangat miskin", eng: "destitute" },
+        { idn: "Sepintas lalu / Tidak niat", eng: "desultory" },
+        { idn: "Sangat menghalangi", eng: "deterrent" },
+        { idn: "Penyimpangan", eng: "digression" },
+        { idn: "Ketajaman / Kecerdasan", eng: "discernment" },
+        { idn: "Berbeda / Tidak sama", eng: "disparate" },
+        { idn: "Menyebarkan (informasi)", eng: "disseminate" },
+        { idn: "Berselisih", eng: "dissonance" },
+        { idn: "Mudah diatur", eng: "docile" },
+        { idn: "Keras kepala dalam keyakinan", eng: "dogmatic" },
+        { idn: "Bermuka dua", eng: "duplicity" },
+        { idn: "Aktif dan bertenaga", eng: "ebullient" },
+        { idn: "Menyusun / Memperbaiki", eng: "edify" },
+        { idn: "Keberhasilan / Kemanjuran", eng: "efficacy" },
+        { idn: "Kelemahan (karena usia)", eng: "effrontery" },
+        { idn: "Berlebihan (pujian/emosi)", eng: "effusive" },
+        { idn: "Menghilangkan", eng: "elicit" },
+        { idn: "Fasih berbicara", eng: "eloquent" },
+        { idn: "Melemahkan", eng: "enervate" },
+        { idn: "Menimbulkan / Menyebabkan", eng: "engender" },
+        { idn: "Dendam / Kebencian", eng: "enmity" },
+        { idn: "Singkat", eng: "ephemeral" },
+        { idn: "Ketenangan jiwa", eng: "equanimity" },
+        { idn: "Ambigu / Tidak jelas", eng: "equivocal" },
+        { idn: "Sangat terpelajar", eng: "erudite" },
+        { idn: "Menghindari", eng: "eschew" },
+        { idn: "Hanya dipahami segelintir orang", eng: "esoteric" },
+        { idn: "Memuji / Menyanjung", eng: "eulogize" },
+        { idn: "Memperburuk (keadaan)", eng: "exacerbate" },
+        { idn: "Menuntut secara paksa", eng: "exacting" },
+        { idn: "Membebaskan dari tuduhan", eng: "exculpate" },
+        { idn: "Sangat mendesak", eng: "exigent" },
+        { idn: "Membebaskan", eng: "exonerate" },
+        { idn: "Menjelaskan secara rinci", eng: "expound" },
+        { idn: "Masih ada (belum punah)", eng: "extant" },
+        { idn: "Sangat memuji", eng: "extol" },
+        { idn: "Luar biasa / Tidak relevan", eng: "extraneous" },
+        { idn: "Sangat riang", eng: "exuberant" },
+        { idn: "Memudahkan", eng: "facilitate" },
+        { idn: "Keliru / Sesat", eng: "fallacious" },
+        { idn: "Sangat teliti / Rewel", eng: "fastidious" },
+        { idn: "Konyol / Bodoh", eng: "fatuous" },
+        { idn: "Kepatuhan / Loyalitas", eng: "fealty" },
+        { idn: "Sangat bersemangat", eng: "fervid" },
+        { idn: "Kebiasaan buruk / Cacat", eng: "foible" },
+        { idn: "Mencegah / Menghalangi", eng: "forestall" },
+        { idn: "Kebetulan / Beruntung", eng: "fortuitous" },
+        { idn: "Mudah pecah / Galak", eng: "fractious" },
+        { idn: "Banyak bicara", eng: "garrulous" },
+        { idn: "Relevan / Sesuai", eng: "germane" },
+        { idn: "Lancar bicara (tapi tidak tulus)", eng: "glib" },
+        { idn: "Sombong / Angkuh", eng: "haughty" },
+        { idn: "Pemuja kesenangan", eng: "hedonist" },
+        { idn: "Penyimpangan agama / Tradisi", eng: "heresy" },
+        { idn: "Sangat banyak / Seragam", eng: "homogeneous" },
+        { idn: "Berlebihan (dalam bahasa)", eng: "hyperbole" },
+        { idn: "Munafik", eng: "hypocritical" },
+        { idn: "Sifat aneh seseorang", eng: "idiosyncrasy" },
+        { idn: "Sangat memalukan", eng: "ignominious" },
+        { idn: "Murni / Sempurna", eng: "immaculate" },
+        { idn: "Berubah-ubah", eng: "immutable" },
+        { idn: "Tidak memihak", eng: "impartial" },
+        { idn: "Sangat tenang", eng: "imperturbable" },
+        { idn: "Sangat miskin", eng: "impecunious" },
+        { idn: "Menghalangi", eng: "impede" },
+        { idn: "Mendesak / Segera", eng: "imperative" },
+        { idn: "Tenang / Tidak mudah marah", eng: "impassive" },
+        { idn: "Tergesa-gesa", eng: "impetuous" },
+        { idn: "Tidak henti-hentinya", eng: "implacable" },
+        { idn: "Tersirat", eng: "implicit" },
+        { idn: "Kurang ajar", eng: "impudent" },
+        { idn: "Menyanggah / Menyerang", eng: "impugn" },
+        { idn: "Baru saja dimulai", eng: "inchoate" },
+        { idn: "Tidak peka / Tajam", eng: "incisive" },
+        { idn: "Tidak serasi", eng: "incongruous" },
+        { idn: "Tidak dapat disangkal", eng: "indisputable" },
+        { idn: "Malas", eng: "indolent" },
+        { idn: "Tidak dapat digambarkan", eng: "ineffable" },
+        { idn: "Keras hati", eng: "inexorable" },
+        { idn: "Naif / Jujur", eng: "ingenuous" },
+        { idn: "Melekat", eng: "inherent" },
+        { idn: "Berbahaya secara halus", eng: "insidious" },
+        { idn: "Membosankan / Tawar", eng: "insipid" },
+        { idn: "Menghasut", eng: "instigate" },
+        { idn: "Teguh pendirian", eng: "intransigent" },
+        { idn: "Sangat pemberani", eng: "intrepid" },
+        { idn: "Membanjiri", eng: "inundate" },
+        { idn: "Cepat marah", eng: "irascible" },
+        { idn: "Sangat teliti / Hati-hati", eng: "judicious" },
+        { idn: "Memuji", eng: "laud" },
+        { idn: "Pemurah / Dermawan", eng: "magnanimous" },
+        { idn: "Keinginan jahat", eng: "malevolence" },
+        { idn: "Dapat ditempa / Mudah dibentuk", eng: "malleable" },
+        { idn: "Sepele / Biasa", eng: "mundane" },
+        { idn: "Sangat kecil", eng: "minuscule" },
+        { idn: "Meremehkan", eng: "negligible" },
+        { idn: "Terkenal jahat", eng: "notorious" },
+        { idn: "Pemula", eng: "novice" },
+        { idn: "Sangat patuh", eng: "obsequious" },
+        { idn: "Keras kepala", eng: "obstinate" },
+        { idn: "Menghilangkan / Mencegah", eng: "obviate" },
+        { idn: "Menutup / Menghalangi", eng: "occlude" },
+        { idn: "Sangat menjengkelkan", eng: "odious" },
+        { idn: "Beban", eng: "onus" },
+        { idn: "Buram / Sulit dimengerti", eng: "opaque" },
+        { idn: "Mencolok / Pamer", eng: "ostentatious" },
+        { idn: "Kesan yang jelas", eng: "palpable" },
+        { idn: "Obat segala penyakit", eng: "panacea" },
+        { idn: "Paradoks / Bertentangan", eng: "paradox" },
+        { idn: "Kikir / Sangat hemat", eng: "parsimonious" },
+        { idn: "Sedikit", eng: "paucity" },
+        { idn: "Suka pamer ilmu", eng: "pedantic" },
+        { idn: "Kecenderungan", eng: "penchant" },
+        { idn: "Sangat miskin", eng: "penurious" },
+        { idn: "Singkat dan bermakna", eng: "pithy" },
+        { idn: "Menenangkan", eng: "placate" },
+        { idn: "Biasa / Klise", eng: "platitude" },
+        { idn: "Sangat banyak", eng: "plethora" },
+        { idn: "Mempunyai beban berat (tugas)", eng: "ponderous" },
+        { idn: "Pragmatis", eng: "pragmatic" },
+        { idn: "Labil / Tidak aman", eng: "precarious" },
+        { idn: "Mendahului", eng: "preclude" },
+        { idn: "Sangat berbakat sejak dini", eng: "precocious" },
+        { idn: "Predileksi / Kesukaan", eng: "predilection" },
+        { idn: "Keangkuhan", eng: "presumption" },
+        { idn: "Kejujuran", eng: "probity" },
+        { idn: "Pemboros", eng: "prodigal" },
+        { idn: "Mendalam", eng: "profound" },
+        { idn: "Berkembang biak", eng: "proliferate" },
+        { idn: "Kecenderungan alami", eng: "propensity" },
+        { idn: "Menenangkan hati", eng: "propitiate" },
+        { idn: "Sesuai / Pantas", eng: "propriety" },
+        { idn: "Membosankan / Tidak puitis", eng: "prosaic" },
+        { idn: "Berhati-hati / Bijaksana", eng: "prudent" },
+        { idn: "Kanak-kanak / Kekanak-kanakan", eng: "puerile" },
+        { idn: "Suka mengeluh", eng: "querulous" },
+        { idn: "Sangat pendiam", eng: "reticent" },
+        { idn: "Sangat hormat", eng: "reverent" },
+        { idn: "Sangat teliti / Keras", eng: "rigorous" },
+        { idn: "Kesehatan yang baik", eng: "salubrious" },
+        { idn: "Sangat penting / Menonjol", eng: "salient" },
+        { idn: "Sanksi / Izin", eng: "sanction" },
+        { idn: "Optimis", eng: "sanguine" },
+        { idn: "Sangat pelit", eng: "scanty" },
+        { idn: "Teliti / Jujur", eng: "scrupulous" },
+        { idn: "Menghasut", eng: "sedition" },
+        { idn: "Tenang", eng: "serene" },
+        { idn: "Hamba / Budak", eng: "servile" },
+        { idn: "Kaku / Tegas", eng: "stolid" },
+        { idn: "Luar biasa", eng: "sublime" },
+        { idn: "Halus / Sulit dideteksi", eng: "subtle" },
+        { idn: "Cemberut / Murung", eng: "sullen" },
+        { idn: "Diam-diam", eng: "surreptitious" },
+        { idn: "Pendiam", eng: "taciturn" },
+        { idn: "Tersirat", eng: "tacit" },
+        { idn: "Gaya bahasa bombastis", eng: "turgid" },
+        { idn: "Meluas / Di mana-mana", eng: "ubiquitous" },
+        { idn: "Berasal dari luar", eng: "extrinsic" },
+        { idn: "Kebenaran", eng: "veracity" },
+        { idn: "Banyak kata-kata", eng: "verbose" },
+        { idn: "Sangat benci", eng: "vituperate" },
+        { idn: "Rakus", eng: "voracious" },
+        { idn: "Melemah secara bertahap", eng: "wane" },
+        { idn: "Berhati-hati", eng: "wary" },
+        { idn: "Puncak / Titik tertinggi", eng: "zenith" }
+    ];
+
+    // --- LOGIC ---
+    function shuffle(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+    }
+
+    let gameData = shuffle([...fullVocab]);
+    let current = 0;
+    let score = 0;
+    let timeLeft = 30;
+    let timerInterval;
+    let isTimerEnabled = true;
+
+    function startTimer() {
+        if (!isTimerEnabled) {
+            document.getElementById('timer-text').innerText = "∞";
+            return;
+        }
+        
+        timeLeft = 30;
+        document.getElementById('timer-text').innerText = timeLeft;
+        document.getElementById('timer-text').style.color = "var(--primary)";
+        
+        clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+            timeLeft--;
+            document.getElementById('timer-text').innerText = timeLeft;
+            if (timeLeft <= 10) document.getElementById('timer-text').style.color = "var(--danger)";
+            if (timeLeft <= 0) {
+                clearInterval(timerInterval);
+                handleTimeout();
+            }
+        }, 1000);
+    }
+
+    function toggleTimerMode() {
+        isTimerEnabled = document.getElementById('timer-toggle').checked;
+        if (!isTimerEnabled) {
+            clearInterval(timerInterval);
+            document.getElementById('timer-text').innerText = "∞";
+            document.getElementById('timer-text').style.color = "var(--primary)";
+        } else {
+            startTimer();
+        }
+    }
+
+    function handleTimeout() {
+        const correct = gameData[current].eng;
+        document.getElementById('feedback').style.color = "var(--danger)";
+        document.getElementById('feedback').innerText = `Time's up! It was: ${correct}`;
+        current++;
+        setTimeout(initGame, 2000);
+    }
+
+    function initGame() {
+        if (current < gameData.length) {
+            document.getElementById('display-defn').innerText = gameData[current].idn;
+            document.getElementById('answer-input').value = '';
+            document.getElementById('feedback').innerText = '';
+            document.getElementById('current-idx').innerText = current + 1;
+            document.getElementById('answer-input').focus();
+            if (isTimerEnabled) startTimer();
+        } else {
+            clearInterval(timerInterval);
+            document.getElementById('game-tab').innerHTML = `<h1>Victory!</h1><p>Final Score: ${score}/${gameData.length}</p><button class="action-btn" onclick="location.reload()">Restart</button>`;
+        }
+    }
+
+    function check() {
+        const user = document.getElementById('answer-input').value.toLowerCase().trim();
+        const correct = gameData[current].eng.toLowerCase();
+        const fb = document.getElementById('feedback');
+
+        if (user === correct) {
+            clearInterval(timerInterval);
+            fb.style.color = "var(--success)";
+            fb.innerText = "Correct! Well done.";
+            score++;
+            document.getElementById('score').innerText = score;
+            current++;
+            setTimeout(initGame, 1000);
+        } else {
+            fb.style.color = "var(--danger)";
+            fb.innerText = "Incorrect. Try again!";
+        }
+    }
+
+    function showHint() {
+        const word = gameData[current].eng;
+        alert(`Starts with "${word[0]}" and has ${word.length} letters.`);
+    }
+
+    function openTab(evt, tabName) {
+        let contents = document.getElementsByClassName("tab-content");
+        for (let i = 0; i < contents.length; i++) contents[i].style.display = "none";
+        let buttons = document.getElementsByClassName("tab-btn");
+        for (let i = 0; i < buttons.length; i++) buttons[i].className = buttons[i].className.replace(" active", "");
+        document.getElementById(tabName).style.display = "block";
+        evt.currentTarget.className += " active";
+        
+        if (tabName === 'list-tab') clearInterval(timerInterval);
+        else if (tabName === 'game-tab' && isTimerEnabled && current < gameData.length) startTimer();
+    }
+
+    function buildTable() {
+        const sorted = [...fullVocab].sort((a,b) => a.eng.localeCompare(b.eng));
+        document.getElementById('table-body').innerHTML = sorted.map(v => `<tr><td style="font-weight:bold; color:var(--primary)">${v.eng}</td><td>${v.idn}</td></tr>`).join('');
+    }
+
+    function filterTable() {
+        let input = document.getElementById("search").value.toLowerCase();
+        let rows = document.getElementById("table-body").getElementsByTagName("tr");
+        for (let i = 0; i < rows.length; i++) {
+            let text = rows[i].textContent.toLowerCase();
+            rows[i].style.display = text.includes(input) ? "" : "none";
+        }
+    }
+
+    document.getElementById('answer-input').addEventListener('keypress', (e) => { if (e.key === 'Enter') check(); });
+
+    buildTable();
+    initGame();
+</script>
+
+</body>
+</html>
